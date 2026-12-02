@@ -1,0 +1,65 @@
+name: Lint
+
+# 不依赖 macOS 的工程校验：在 ubuntu 上验证 project.yml / plist / Swift 结构
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Info.plist
+        run: |
+          python3 -c "
+          import plistlib
+          with open('WorkBuddy/Resources/Info.plist','rb') as f:
+              p = plistlib.load(f)
+          print('bundle id       :', p.get('CFBundleIdentifier'))
+          print('min iOS         :', p.get('MinimumOSVersion'))
+          print('background modes:', p.get('UIBackgroundModes'))
+          assert p.get('MinimumOSVersion') == '16.0', 'deployment target mismatch'
+          "
+
+      - name: Validate YAML
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import yaml, glob, sys
+          ok = True
+          for f in ['project.yml'] + glob.glob('.github/workflows/*.yml'):
+              try:
+                  yaml.safe_load(open(f))
+                  print('OK  ', f)
+              except Exception as e:
+                  ok = False
+                  print('FAIL', f, e)
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: Swift syntax sanity (swift-format owner check)
+        run: |
+          echo "Swift files:"
+          find WorkBuddy -name '*.swift' | sort | tee /tmp/swift.txt
+          echo "count: $(wc -l < /tmp/swift.txt)  lines: $(cat $(cat /tmp/swift.txt) | wc -l)"
+          # 括号平衡粗检
+          for f in $(cat /tmp/swift.txt); do
+            o=$(tr -cd '{' < "$f" | wc -c); c=$(tr -cd '}' < "$f" | wc -c)
+            if [ "$o" != "$c" ]; then echo "UNBALANCED $f ($o vs $c)"; exit 1; fi
+          done
+          echo "brace balance OK"
+
+      - name: Check required files
+        run: |
+          set -e
+          for f in project.yml README.md \
+                   WorkBuddy/Resources/Info.plist \
+                   WorkBuddy/App/WorkBuddyApp.swift \
+                   WorkBuddy/Services/HTTPServer.swift \
+                   WorkBuddy/Services/AppStore.swift \
+                   .github/workflows/build.yml; do
+            test -f "$f" && echo "OK  $f" || { echo "MISSING $f"; exit 1; }
+          done
