@@ -1,0 +1,85 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner label'
+        required: false
+        default: 'macos-14'
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: ${{ github.event.inputs.runner || 'macos-14' }}
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preflight
+        run: |
+          sw_vers || true
+          xcodebuild -version || true
+          uname -m
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build (no code sign)
+        run: |
+          set -x
+          xcodebuild \
+            -project WorkBuddy.xcodeproj \
+            -scheme WorkBuddy \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            ARCHS=arm64 \
+            build 2>&1 | tail -60
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/WorkBuddy.app
+          test -d "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          chmod -R 755 out/Payload
+          ( cd out && zip -qry WorkBuddy-unsigned.ipa Payload )
+          ls -lh out/WorkBuddy-unsigned.ipa
+          lipo -info "$APP/WorkBuddy" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorkBuddy-unsigned-ipa
+          path: out/WorkBuddy-unsigned.ipa
+          retention-days: 30
+
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: WorkBuddy v1.0.${{ github.run_number }}
+          body: |
+            未签名 IPA（arm64，iOS 16+）
+
+            - 巨魔：TrollStore 直接安装本 IPA
+            - 自签：Sideloadly / Esign / AltStore 重签
+          files: out/WorkBuddy-unsigned.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
