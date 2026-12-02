@@ -1,0 +1,25 @@
+name: Generate Icon
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/GenIcon.swift'
+      - '.github/workflows/icon.yml'
+
+jobs:
+  icon:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate 1024 icon
+        run: |
+          swift tools/GenIcon.swift WorkBuddy/Resources/Assets.xcassets/AppIcon.appiconset
+          ls -lh WorkBuddy/Resources/Assets.xcassets/AppIcon.appiconset/
+      - name: Commit icon
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add WorkBuddy/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          git diff --cached --quiet || git commit -m "chore: generate app icon [skip ci]"
+          git push || true
