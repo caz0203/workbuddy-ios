@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
+# 生成物（由 xcodegen 从 project.yml 生成）
+WorkBuddy.xcodeproj/
+
+# 构建产物
+out/
+Payload/
+*.ipa
+*.dSYM.zip
+
+# SPM
+.swiftpm/
+.build/
+
+# 本地凭证（绝不上传）
+*.p12
+*.mobileprovision
+.env
+secrets/
